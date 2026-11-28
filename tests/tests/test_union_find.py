@@ -12,6 +12,7 @@ import pytest
 
 import drep.d_cluster.union_find as uf
 import drep.d_cluster.compare_utils as cu
+import drep
 import drep.d_cluster.utils
 
 
@@ -304,3 +305,47 @@ def test_classic_primary_clustering_uses_dense_path():
     # cret[0] is a real linkage matrix (ndarray), not the streaming marker
     assert not isinstance(cret[0], str)
     assert cret[2]['linkage_method'] == 'average'
+
+
+def test_load_skani_sparse_edges_collects_self_hits(tmp_path):
+    f = tmp_path / "sparse.tsv"
+    f.write_text(
+        "Ref_file\tQuery_file\tANI\tAlign_fraction_ref\tAlign_fraction_query\tRef_name\tQuery_name\n"
+        "/x/a.fa\t/x/a.fa\t100\t100\t100\tc1\tc1\n"
+        "/x/b.fa\t/x/b.fa\t100\t100\t100\tc2\tc2\n"
+        "/x/a.fa\t/x/a.fa\t100\t100\t100\tc1\tc1\n"
+        "/x/a.fa\t/x/b.fa\t99\t90\t80\tc1\tc2\n"
+        "/x/a.fa\t/x/c.fa\t98\t70\t60\tc1\tc3\n")
+    hits = set()
+    edges = uf.load_skani_sparse_edges(str(f), self_hits=hits)
+    assert hits == {'a.fa', 'b.fa'}
+    # self rows (including skani's duplicated ones) don't become edges
+    assert len(edges) == 4
+    assert (edges['genome1'] != edges['genome2']).all()
+    assert edges.set_index(['genome1', 'genome2']).loc[('b.fa', 'a.fa'), 'alignment_coverage'] == pytest.approx(0.8)
+
+
+def test_run_skani_sparse_no_output_is_clear_error(tmp_path, monkeypatch):
+    '''
+    If skani writes nothing (no genome readable, or skani too old for
+    --diagonal), say so instead of failing later with FileNotFoundError. Also
+    don't pass --diagonal twice when it's already in --skani_extra.
+    '''
+    import drep.d_cluster.external as ext
+    cmds = []
+    monkeypatch.setattr(drep, 'thread_cmds', lambda c, **kw: cmds.extend(c))
+    monkeypatch.setattr(drep, 'get_exe', lambda name: '/bin/false')
+    genome = _test_genomes()[0]
+    with pytest.raises(ValueError, match='wrote no output'):
+        ext.run_skani_triangle_sparse([genome], str(tmp_path), 85, skani_extra='--diagonal')
+    assert cmds[0].count('--diagonal') == 1
+    cmds.clear()
+    with pytest.raises(ValueError, match='wrote no output'):
+        ext.run_skani_triangle_sparse([genome], str(tmp_path), 85)
+    assert cmds[0].count('--diagonal') == 1
+
+
+def test_check_genomes_in_results():
+    drep.d_cluster.utils.check_genomes_in_results(['a', 'b'], ['b', 'a', 'a'], 'test')
+    with pytest.raises(ValueError, match='1 of 3 genomes are missing from the test results: c'):
+        drep.d_cluster.utils.check_genomes_in_results(['a', 'b', 'c'], ['a', 'b'], 'test')

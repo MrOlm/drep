@@ -669,3 +669,55 @@ def test_cluster_colors_handle_secondary_cluster_names():
     assert set(d.values()) <= set(CLUSTER_COLORS)
     # 2_1, 2_2, 2_10 are consecutive, so they must all differ (palette has 3)
     assert len({d['a'], d['b'], d['c']}) == 3
+
+
+def _unreadable_copy(genome, test_dir):
+    '''
+    Copy of a test genome with a stray first line, so skani can't read it
+    (Mash still can: it skips anything before the first '>').
+    '''
+    loc = os.path.join(test_dir, 'unreadable_genome.fna')
+    with open(genome) as i, open(loc, 'w') as o:
+        o.write('this line is not FASTA\n')
+        o.write(i.read())
+    return loc
+
+
+def test_genome_skani_cannot_read_fails_primary(self):
+    '''
+    skani skips a genome it can't read and exits 0. With sparse primary
+    clustering that genome used to become a primary cluster of its own with no
+    warning; it should be an error instead.
+    '''
+    sakai = [g for g in self.genomes if 'Sakai' in g][0]
+    genomes = self.genomes + [_unreadable_copy(sakai, self.test_dir)]
+    args = argumentParser.parse_args(['compare', self.wd_loc, '-g'] + genomes)
+    with pytest.raises(ValueError, match='1 of 6 genomes are missing from the primary skani results: unreadable_genome.fna'):
+        drep.d_cluster.controller.d_cluster_wrapper(self.wd_loc, **vars(args))
+
+
+def test_genome_skani_cannot_read_fails_secondary(self):
+    '''
+    With Mash primary clustering and skani secondary, a genome skani can't read
+    used to vanish from Cdb with no warning; it should be an error instead.
+    '''
+    sakai = [g for g in self.genomes if 'Sakai' in g][0]
+    genomes = self.genomes + [_unreadable_copy(sakai, self.test_dir)]
+    args = argumentParser.parse_args(['compare', self.wd_loc, '--primary_algorithm', 'MASH',
+                                      '-g'] + genomes)
+    with pytest.raises(ValueError, match=r'missing from the secondary clustering \(skani\) results: unreadable_genome.fna'):
+        drep.d_cluster.controller.d_cluster_wrapper(self.wd_loc, **vars(args))
+
+
+def test_singleton_genome_skani_cannot_read_fails_secondary(self):
+    '''
+    Same, but the unreadable genome is alone in its primary cluster, so skani
+    writes no output at all for that cluster. This used to crash with a
+    FileNotFoundError.
+    '''
+    ec20 = [g for g in self.genomes if 'EC20' in g][0]
+    genomes = [g for g in self.genomes if 'EC20' not in g] + [_unreadable_copy(ec20, self.test_dir)]
+    args = argumentParser.parse_args(['compare', self.wd_loc, '--primary_algorithm', 'MASH',
+                                      '-g'] + genomes)
+    with pytest.raises(ValueError, match=r'missing from the secondary clustering \(skani\) results: unreadable_genome.fna'):
+        drep.d_cluster.controller.d_cluster_wrapper(self.wd_loc, **vars(args))

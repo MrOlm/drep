@@ -30,6 +30,42 @@ import drep.d_cluster.external
 
 
 
+def check_genomes_in_results(genomes, found, stage, reason=''):
+    '''
+    Stop with an error if any input genome is missing from a clustering step's results.
+
+    The comparison programs usually just leave out a genome they couldn't read
+    (skani, for example, logs "not a valid fasta/fastq file; skipping" and exits
+    0, and dRep discards its stderr). Without this check, dRep would carry on and
+    either put that genome in a primary cluster of its own or drop it from Cdb,
+    with no warning.
+
+    Args:
+        genomes: names of every genome that should be in the results
+        found: names of the genomes that are in the results
+        stage: which step this is, for the error message
+        reason: optional extra explanation for the error message
+
+    Raises:
+        ValueError: if any genome in genomes is not in found
+    '''
+    genomes = set(genomes)
+    missing = sorted(genomes - set(found))
+    if not missing:
+        return
+
+    shown = ', '.join(missing[:20])
+    if len(missing) > 20:
+        shown += ', ... ({0} more)'.format(len(missing) - 20)
+    msg = ("{0} of {1} genomes are missing from the {2} results: {3}. {4}"
+           "Check that these files are valid FASTA genomes the comparison program can "
+           "handle (run with --debug to keep its log in log/cmd_logs/), or remove them "
+           "from the input, and run dRep again.").format(
+        len(missing), len(genomes), stage, shown, reason)
+    logging.error(msg)
+    raise ValueError(msg)
+
+
 def _cluster_Ndb(Ndb, id='primary_cluster', **kwargs):
     '''
     Cluster Ndb on id

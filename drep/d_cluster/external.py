@@ -2,6 +2,7 @@ import glob
 import logging
 import os
 import shutil
+import subprocess
 import sys
 
 import numpy as np
@@ -147,6 +148,11 @@ def run_pairwise_skani(genome_list, outdir, **kwargs):
     else:
         logdir = False
     drep.thread_cmds([cmd], shell=False, logdir=logdir, t=1)
+
+    # skani writes nothing if it couldn't read any genome in this group;
+    # return no rows so the missing genomes are reported, not a FileNotFoundError
+    if not os.path.isfile(out_base):
+        return pd.DataFrame()
 
     # Load results
     fdb = load_skani(out_base)
@@ -334,6 +340,11 @@ def run_skani_triangle_sparse(genome_list, outdir, screen, min_af=15, **kwargs):
            '-l', glist, '-s', str(screen), '--min-af', str(min_af)]
     if extra_cmd != "":
         cmd += extra_cmd.split(' ')
+    # --diagonal adds a self-comparison row for every genome skani managed to
+    # read. Without it, a genome skani skipped is indistinguishable from one with
+    # no edges (see primary_cluster_skani_sparse).
+    if '--diagonal' not in cmd:
+        cmd.append('--diagonal')
 
     logging.debug(' '.join(cmd) + ' ' + code)
 
@@ -343,7 +354,25 @@ def run_skani_triangle_sparse(genome_list, outdir, screen, min_af=15, **kwargs):
         logdir = False
     drep.thread_cmds([cmd], shell=False, logdir=logdir, t=1)
 
+    # skani writes nothing if it can't read any of the genomes, or if it's too
+    # old to know --diagonal; don't let that surface as a FileNotFoundError.
+    if not os.path.isfile(out_file):
+        msg = ("skani triangle --sparse wrote no output ({0}). Either skani could not "
+               "read any of the {1} genomes as FASTA/FASTQ, or skani is older than "
+               "v0.2.2 and doesn't support --diagonal. Run with --debug to keep "
+               "skani's log in log/cmd_logs/.").format(_skani_version(exe_loc), len(genome_list))
+        logging.error(msg)
+        raise ValueError(msg)
+
     return out_file
+
+
+def _skani_version(exe_loc):
+    try:
+        out = subprocess.run([exe_loc, '--version'], capture_output=True, text=True, timeout=60)
+        return out.stdout.strip() or 'unknown skani version'
+    except Exception:
+        return 'unknown skani version'
 
 
 def _make_glist(genomes, floc):

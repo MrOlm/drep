@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project (attempts to) adhere to [Semantic Versioning](http://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- A genome that the comparison program can't read no longer gets clustered
+  wrong without a warning. skani skips files it can't read (it logs "not a
+  valid fasta/fastq file; skipping", which dRep doesn't show, and exits 0), so
+  with sparse skani primary clustering such a genome had no edges and became a
+  primary cluster of its own, i.e. an extra representative after
+  dereplication. With `--primary_algorithm MASH` and skani secondary it
+  vanished from Cdb, or dRep crashed with a FileNotFoundError if it was alone
+  in its primary cluster. If every genome was unreadable, dRep also crashed
+  with a FileNotFoundError. dRep now runs `skani triangle --sparse` with
+  `--diagonal`, so every genome skani read has a self-comparison row. It checks
+  that every input genome is in the primary and secondary clustering results,
+  and if any are missing it stops with an error that names them. If skani
+  writes no output at all, the error says so (no genome readable, or skani
+  older than v0.2.2, which `--diagonal` needs)
+
 ## [4.0.3] - 2026-10-08
 
 **Plasmid datasets no longer collapse into one giant primary cluster.** Add
