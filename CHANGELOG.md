@@ -21,6 +21,10 @@ and this project (attempts to) adhere to [Semantic Versioning](http://semver.org
   and if any are missing it stops with an error that names them. If skani
   writes no output at all, the error says so (no genome readable, or skani
   older than v0.2.2, which `--diagonal` needs)
+- Genome length and N50 no longer count `;` comment lines (or blank lines)
+  before the first record as sequence. Before, a FASTA file starting with a
+  `;` metadata block was a few hundred bp too long, and its N50 calculation
+  got an extra "contig" made of the comment text
 
 ## [4.0.3] - 2026-10-08
 

@@ -106,6 +106,31 @@ def test_n50(self):
     n50 = drep.d_filter.calc_n50(genome)
     assert n50 == 774663, n50
 
+def test_length_and_n50_ignore_leading_comments(self, tmp_path):
+    '''
+    ';' comment lines (and blank lines) before the first record are not
+    sequence, so they shouldn't change genome length or N50. This includes
+    gzipped files.
+    '''
+    import gzip
+    import drep.d_filter
+    genomes = test_utils.load_test_genomes()
+    genome = [x for x in genomes if 'T2' in x][0]
+    with open(genome) as handle:
+        plain = handle.read()
+    header = ";~schema: https://w3id.org/fair-bioheaders/fhr/v0.6.0\n;~genome: x\n\n"
+
+    headed = str(tmp_path / 'headed.fna')
+    with open(headed, 'w') as o:
+        o.write(header + plain)
+    headed_gz = str(tmp_path / 'headed.fna.gz')
+    with gzip.open(headed_gz, 'wt') as o:
+        o.write(header + plain)
+
+    for loc in [headed, headed_gz]:
+        assert drep.d_filter.calc_fasta_length(loc) == drep.d_filter.calc_fasta_length(genome)
+        assert drep.d_filter.calc_n50(loc) == 774663
+
 def test_load_fastani_pandas3_compat(self):
     '''
     Regression test for GitHub issue #299: load_fastani crashes with pandas>=3.0

@@ -595,7 +595,7 @@ def calc_n50(loc):
 
     with open_func(loc, mode) as handle:
         seq_length = 0
-        for line in handle:
+        for line in _skip_leading_comments(handle):
             if line.startswith('>'):
                 if not is_header:
                     lengths.append(seq_length)
@@ -805,13 +805,30 @@ def calc_fasta_length(fasta_loc):
         mode = 'r'
 
     with open_func(fasta_loc, mode) as handle:
-        for line in handle:
+        for line in _skip_leading_comments(handle):
             if line.startswith('>'):
                 pass
             else:
                 total += len(line.strip())
 
     return total
+
+
+def _skip_leading_comments(handle):
+    '''
+    Yield the lines of a FASTA file, leaving out ';' comment lines and blank
+    lines before the first record (the original Pearson FASTA comment form,
+    also used for FAIR-bioHeaders metadata). Without this they are counted as
+    sequence. Lines after the first record are passed through unchanged.
+    '''
+    lines = iter(handle)
+    for line in lines:
+        if line.startswith(';') or not line.strip():
+            continue
+        yield line
+        break
+    yield from lines
+
 
 def chdb_to_genomeInfo(chdb):
     '''
