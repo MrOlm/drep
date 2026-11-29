@@ -1,6 +1,7 @@
 import glob
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -324,6 +325,7 @@ def run_skani_triangle_sparse(genome_list, outdir, screen, min_af=15, **kwargs):
     glist = _make_glist(genome_list, glist)
 
     exe_loc = drep.get_exe('skani')
+    check_skani_version(exe_loc)
     out_file = os.path.join(outdir, 'skani_sparse_{0}.tsv'.format(code))
     # min_af matters far more than it looks, because MASH similarity and skani ANI
     # measure different things. MASH compares k-mers across the whole genome, so
@@ -365,6 +367,36 @@ def run_skani_triangle_sparse(genome_list, outdir, screen, min_af=15, **kwargs):
         raise ValueError(msg)
 
     return out_file
+
+
+SKANI_MIN_VERSION = (0, 2, 2)
+
+
+def _parse_skani_version(text):
+    '''
+    Return the (major, minor, patch) version in `skani --version` output, or None.
+    '''
+    m = re.search(r'(\d+)\.(\d+)\.(\d+)', text or '')
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def check_skani_version(exe_loc):
+    '''
+    Stop with a clear error if skani is older than SKANI_MIN_VERSION (needed for
+    --diagonal). If the version can't be read, warn and carry on.
+    '''
+    text = _skani_version(exe_loc)
+    version = _parse_skani_version(text)
+    need = '.'.join(str(x) for x in SKANI_MIN_VERSION)
+    if version is None:
+        logging.warning("Couldn't read the skani version ({0}); dRep needs skani v{1} "
+                        "or newer.".format(text, need))
+        return
+    if version < SKANI_MIN_VERSION:
+        msg = ("{0} at {1} is too old: dRep needs skani v{2} or newer (for "
+               "--diagonal). Please update skani.").format(text, exe_loc, need)
+        logging.error(msg)
+        raise ValueError(msg)
 
 
 def _skani_version(exe_loc):

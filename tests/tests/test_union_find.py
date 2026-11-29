@@ -370,3 +370,34 @@ def test_add_missing_as_own_clusters():
     assert out['secondary_cluster'].to_dict() == {'a': '1_1', 'b': '1_2', 'x': '1_3', 'y': '1_4', 'z': '2_1'}
     assert out.loc['z', 'comparison_algorithm'] == 'skani'
     assert add(sc, [], 'secondary', MCdb=mc) is sc
+
+
+def _fake_skani(tmp_path, version_line):
+    exe = tmp_path / 'skani'
+    exe.write_text('#!/bin/sh\necho "{0}"\n'.format(version_line))
+    exe.chmod(0o755)
+    return str(exe)
+
+
+def test_check_skani_version(tmp_path, caplog):
+    import drep.d_cluster.external as ext
+    assert ext._parse_skani_version('skani 0.4.0') == (0, 4, 0)
+    assert ext._parse_skani_version('garbage') is None
+
+    ext.check_skani_version(_fake_skani(tmp_path, 'skani 0.2.2'))
+    ext.check_skani_version(_fake_skani(tmp_path, 'skani 0.10.0'))  # compared as numbers
+    with pytest.raises(ValueError, match='too old: dRep needs skani v0.2.2 or newer'):
+        ext.check_skani_version(_fake_skani(tmp_path, 'skani 0.2.1'))
+    with caplog.at_level('WARNING'):
+        ext.check_skani_version(_fake_skani(tmp_path, 'no version here'))
+    assert "Couldn't read the skani version" in caplog.text
+
+
+def test_old_skani_stops_before_running(tmp_path, monkeypatch):
+    import drep.d_cluster.external as ext
+    cmds = []
+    monkeypatch.setattr(drep, 'thread_cmds', lambda c, **kw: cmds.extend(c))
+    monkeypatch.setattr(drep, 'get_exe', lambda name: _fake_skani(tmp_path, 'skani 0.2.1'))
+    with pytest.raises(ValueError, match='too old'):
+        ext.run_skani_triangle_sparse([_test_genomes()[0]], str(tmp_path / 'out'), 85)
+    assert cmds == []

@@ -102,6 +102,15 @@ def check_dependencies(print_out=False):
         loc, works = find_program(dep)
         works_message = {True:'all good', False:'!!! ERROR !!!'}[works]
         message = '{0:.<40} {1:15} (location = {2})'.format(dep, works_message, loc)
+        if dep == 'skani' and works:
+            import drep.d_cluster.external as ext
+            text = ext._skani_version(loc)
+            version = ext._parse_skani_version(text)
+            need = '.'.join(str(x) for x in ext.SKANI_MIN_VERSION)
+            if version is not None and version < ext.SKANI_MIN_VERSION:
+                message += ' !!! {0} is too old; dRep needs v{1}+ !!!'.format(text, need)
+            else:
+                message += ' ({0})'.format(text)
         if print_out:
             print(message)
         else:
