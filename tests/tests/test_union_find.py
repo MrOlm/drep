@@ -345,7 +345,28 @@ def test_run_skani_sparse_no_output_is_clear_error(tmp_path, monkeypatch):
     assert cmds[0].count('--diagonal') == 1
 
 
-def test_check_genomes_in_results():
-    drep.d_cluster.utils.check_genomes_in_results(['a', 'b'], ['b', 'a', 'a'], 'test')
-    with pytest.raises(ValueError, match='1 of 3 genomes are missing from the test results: c'):
-        drep.d_cluster.utils.check_genomes_in_results(['a', 'b', 'c'], ['a', 'b'], 'test')
+def test_check_genomes_in_results(caplog):
+    assert drep.d_cluster.utils.check_genomes_in_results(['a', 'b'], ['b', 'a', 'a'], 'test') == []
+    with caplog.at_level('ERROR'):
+        missing = drep.d_cluster.utils.check_genomes_in_results(['a', 'b', 'c'], ['a', 'b'], 'test')
+    assert missing == ['c']
+    assert '1 of 3 genomes are missing from the test results: c' in caplog.text
+
+
+def test_add_missing_as_own_clusters():
+    import pandas as pd
+    add = drep.d_cluster.utils.add_missing_as_own_clusters
+    # primary: new clusters after the highest existing one
+    pc = pd.DataFrame({'genome': ['a', 'b'], 'primary_cluster': [1, 2]})
+    out = add(pc, ['x', 'y'], 'primary')
+    assert out.set_index('genome')['primary_cluster'].to_dict() == {'a': 1, 'b': 2, 'x': 3, 'y': 4}
+    # secondary: next free number within the genome's primary cluster, also for
+    # a primary cluster with no secondary rows at all
+    mc = pd.DataFrame({'genome': ['a', 'b', 'x', 'y', 'z'], 'primary_cluster': [1, 1, 1, 1, 2]})
+    sc = pd.DataFrame({'genome': ['a', 'b'], 'primary_cluster': [1, 1],
+                       'secondary_cluster': ['1_1', '1_2'], 'threshold': [0.05, 0.05],
+                       'cluster_method': ['average'] * 2, 'comparison_algorithm': ['skani'] * 2})
+    out = add(sc, ['x', 'y', 'z'], 'secondary', MCdb=mc).set_index('genome')
+    assert out['secondary_cluster'].to_dict() == {'a': '1_1', 'b': '1_2', 'x': '1_3', 'y': '1_4', 'z': '2_1'}
+    assert out.loc['z', 'comparison_algorithm'] == 'skani'
+    assert add(sc, [], 'secondary', MCdb=mc) is sc

@@ -6,6 +6,9 @@ and this project (attempts to) adhere to [Semantic Versioning](http://semver.org
 
 ## [Unreleased]
 
+### Changed
+- skani v0.2.2 or newer is now required (for `--diagonal`)
+
 ### Fixed
 - A genome that the comparison program can't read no longer gets clustered
   wrong without a warning. skani skips files it can't read (it logs "not a
@@ -14,13 +17,14 @@ and this project (attempts to) adhere to [Semantic Versioning](http://semver.org
   primary cluster of its own, i.e. an extra representative after
   dereplication. With `--primary_algorithm MASH` and skani secondary it
   vanished from Cdb, or dRep crashed with a FileNotFoundError if it was alone
-  in its primary cluster. If every genome was unreadable, dRep also crashed
-  with a FileNotFoundError. dRep now runs `skani triangle --sparse` with
-  `--diagonal`, so every genome skani read has a self-comparison row. It checks
-  that every input genome is in the primary and secondary clustering results,
-  and if any are missing it stops with an error that names them. If skani
-  writes no output at all, the error says so (no genome readable, or skani
-  older than v0.2.2, which `--diagonal` needs)
+  in its primary cluster. dRep now runs `skani triangle --sparse` with
+  `--diagonal`, so every genome skani read has a self-comparison row, and
+  checks that every input genome is in the primary and secondary clustering
+  results. If any are missing it logs an error that names them and keeps
+  going, with each missing genome in a cluster of its own (so it is never
+  silently dropped). If skani writes no output at all, dRep stops with an
+  error that says so (no genome readable, or skani older than v0.2.2)
+
 - Genome length and N50 no longer count `;` comment lines (or blank lines)
   before the first record as sequence. Before, a FASTA file starting with a
   `;` metadata block was a few hundred bp too long, and its N50 calculation

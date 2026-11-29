@@ -683,33 +683,54 @@ def _unreadable_copy(genome, test_dir):
     return loc
 
 
-def test_genome_skani_cannot_read_fails_primary(self):
+def _run_cluster_logging_errors(args, wd_loc, caplog):
+    with caplog.at_level(logging.ERROR):
+        drep.d_cluster.controller.d_cluster_wrapper(wd_loc, **vars(args))
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_genome_skani_cannot_read_logs_error_primary(self, caplog):
     '''
     skani skips a genome it can't read and exits 0. With sparse primary
-    clustering that genome used to become a primary cluster of its own with no
-    warning; it should be an error instead.
+    clustering that genome becomes a primary cluster of its own; dRep should
+    keep going but log an error that names it.
     '''
     sakai = [g for g in self.genomes if 'Sakai' in g][0]
     genomes = self.genomes + [_unreadable_copy(sakai, self.test_dir)]
     args = argumentParser.parse_args(['compare', self.wd_loc, '-g'] + genomes)
-    with pytest.raises(ValueError, match='1 of 6 genomes are missing from the primary skani results: unreadable_genome.fna'):
-        drep.d_cluster.controller.d_cluster_wrapper(self.wd_loc, **vars(args))
+    errors = _run_cluster_logging_errors(args, self.wd_loc, caplog)
+    assert any('1 of 6 genomes are missing from the primary skani results: unreadable_genome.fna' in e
+               and 'keeps going' in e for e in errors), errors
+
+    Cdb = drep.WorkDirectory.WorkDirectory(self.wd_loc).get_db('Cdb')
+    assert len(Cdb) == 6
+    pc = Cdb.set_index('genome').loc['unreadable_genome.fna', 'primary_cluster']
+    assert (Cdb['primary_cluster'] == pc).sum() == 1
 
 
-def test_genome_skani_cannot_read_fails_secondary(self):
+def test_genome_skani_cannot_read_logs_error_secondary(self, caplog):
     '''
     With Mash primary clustering and skani secondary, a genome skani can't read
-    used to vanish from Cdb with no warning; it should be an error instead.
+    used to vanish from Cdb with no warning. Now it's kept as a secondary
+    cluster of its own, with an error in the log.
     '''
     sakai = [g for g in self.genomes if 'Sakai' in g][0]
     genomes = self.genomes + [_unreadable_copy(sakai, self.test_dir)]
     args = argumentParser.parse_args(['compare', self.wd_loc, '--primary_algorithm', 'MASH',
                                       '-g'] + genomes)
-    with pytest.raises(ValueError, match=r'missing from the secondary clustering \(skani\) results: unreadable_genome.fna'):
-        drep.d_cluster.controller.d_cluster_wrapper(self.wd_loc, **vars(args))
+    errors = _run_cluster_logging_errors(args, self.wd_loc, caplog)
+    assert any('missing from the secondary clustering (skani) results: unreadable_genome.fna' in e
+               for e in errors), errors
+
+    Cdb = drep.WorkDirectory.WorkDirectory(self.wd_loc).get_db('Cdb').set_index('genome')
+    assert len(Cdb) == 6
+    # Same primary cluster as the Sakai it was copied from, but its own secondary cluster
+    sakai_name = os.path.basename(sakai)
+    assert Cdb.loc['unreadable_genome.fna', 'primary_cluster'] == Cdb.loc[sakai_name, 'primary_cluster']
+    assert (Cdb['secondary_cluster'] == Cdb.loc['unreadable_genome.fna', 'secondary_cluster']).sum() == 1
 
 
-def test_singleton_genome_skani_cannot_read_fails_secondary(self):
+def test_singleton_genome_skani_cannot_read_logs_error_secondary(self, caplog):
     '''
     Same, but the unreadable genome is alone in its primary cluster, so skani
     writes no output at all for that cluster. This used to crash with a
@@ -719,5 +740,10 @@ def test_singleton_genome_skani_cannot_read_fails_secondary(self):
     genomes = [g for g in self.genomes if 'EC20' not in g] + [_unreadable_copy(ec20, self.test_dir)]
     args = argumentParser.parse_args(['compare', self.wd_loc, '--primary_algorithm', 'MASH',
                                       '-g'] + genomes)
-    with pytest.raises(ValueError, match=r'missing from the secondary clustering \(skani\) results: unreadable_genome.fna'):
-        drep.d_cluster.controller.d_cluster_wrapper(self.wd_loc, **vars(args))
+    errors = _run_cluster_logging_errors(args, self.wd_loc, caplog)
+    assert any('missing from the secondary clustering (skani) results: unreadable_genome.fna' in e
+               for e in errors), errors
+
+    Cdb = drep.WorkDirectory.WorkDirectory(self.wd_loc).get_db('Cdb').set_index('genome')
+    assert len(Cdb) == 5
+    assert Cdb.loc['unreadable_genome.fna', 'secondary_cluster'].endswith('_1')

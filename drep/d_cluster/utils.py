@@ -30,40 +30,83 @@ import drep.d_cluster.external
 
 
 
-def check_genomes_in_results(genomes, found, stage, reason=''):
+def check_genomes_in_results(genomes, found, stage, reason='', consequence=''):
     '''
-    Stop with an error if any input genome is missing from a clustering step's results.
+    Log an error naming any input genome that is missing from a clustering step's results.
 
     The comparison programs usually just leave out a genome they couldn't read
     (skani, for example, logs "not a valid fasta/fastq file; skipping" and exits
-    0, and dRep discards its stderr). Without this check, dRep would carry on and
-    either put that genome in a primary cluster of its own or drop it from Cdb,
-    with no warning.
+    0, and dRep discards its stderr). This doesn't stop the run: the caller
+    decides what happens to the missing genomes and says so in `consequence`,
+    so the problem is visible in the log instead of silent.
 
     Args:
         genomes: names of every genome that should be in the results
         found: names of the genomes that are in the results
         stage: which step this is, for the error message
         reason: optional extra explanation for the error message
+        consequence: what dRep does with the missing genomes, for the error message
 
-    Raises:
-        ValueError: if any genome in genomes is not in found
+    Returns:
+        list: sorted names of the missing genomes (empty if none)
     '''
     genomes = set(genomes)
     missing = sorted(genomes - set(found))
     if not missing:
-        return
+        return missing
 
     shown = ', '.join(missing[:20])
     if len(missing) > 20:
         shown += ', ... ({0} more)'.format(len(missing) - 20)
-    msg = ("{0} of {1} genomes are missing from the {2} results: {3}. {4}"
+    msg = ("{0} of {1} genomes are missing from the {2} results: {3}. {4}{5}"
            "Check that these files are valid FASTA genomes the comparison program can "
-           "handle (run with --debug to keep its log in log/cmd_logs/), or remove them "
-           "from the input, and run dRep again.").format(
-        len(missing), len(genomes), stage, shown, reason)
+           "handle (run with --debug to keep its log in log/cmd_logs/).").format(
+        len(missing), len(genomes), stage, shown, reason, consequence)
     logging.error(msg)
-    raise ValueError(msg)
+    return missing
+
+
+def add_missing_as_own_clusters(Cdb, missing, level, MCdb=None):
+    '''
+    Put each missing genome back into Cdb as a cluster of its own.
+
+    Args:
+        Cdb: primary (level='primary') or secondary (level='secondary') Cdb
+        missing: genome names to add
+        level: 'primary' or 'secondary'
+        MCdb: primary Cdb; needed for level='secondary' to find each genome's
+            primary cluster
+
+    Returns:
+        DataFrame: Cdb with one new row per missing genome
+    '''
+    if len(missing) == 0:
+        return Cdb
+
+    rows = []
+    if level == 'primary':
+        nxt = (int(pd.to_numeric(Cdb['primary_cluster']).max()) + 1) if len(Cdb) > 0 else 1
+        for i, g in enumerate(missing):
+            rows.append({'genome': g, 'primary_cluster': nxt + i})
+    else:
+        pc_of = MCdb.set_index('genome')['primary_cluster'].to_dict()
+        # Highest secondary number already used in each primary cluster
+        used = {}
+        for sc in Cdb['secondary_cluster'] if len(Cdb) > 0 else []:
+            pc, _, n = str(sc).rpartition('_')
+            used[pc] = max(used.get(pc, 0), int(n))
+        template = Cdb.iloc[0].to_dict() if len(Cdb) > 0 else {}
+        for g in missing:
+            pc = pc_of[g]
+            n = used.get(str(pc), 0) + 1
+            used[str(pc)] = n
+            row = {k: v for k, v in template.items()
+                   if k in ('threshold', 'cluster_method', 'comparison_algorithm')}
+            row.update({'genome': g, 'primary_cluster': pc,
+                        'secondary_cluster': '{0}_{1}'.format(pc, n)})
+            rows.append(row)
+
+    return pd.concat([Cdb, pd.DataFrame(rows)], ignore_index=True)
 
 
 def _cluster_Ndb(Ndb, id='primary_cluster', **kwargs):
