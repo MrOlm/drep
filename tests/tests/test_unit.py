@@ -273,3 +273,34 @@ def test_load_genomeInfo_missing_columns(self):
         assert 'quality' in str(e.value)
     finally:
         os.unlink(tmp_path)
+
+def test_checkm_cmd_works_with_checkm_1_4(self, tmp_path, monkeypatch):
+    '''
+    CheckM 1.4 removed -f/--tab_table from lineage_wf/taxonomy_wf and dropped
+    --pplacer_threads. Don't pass them to the workflow command; only pass
+    --pplacer_threads when this CheckM still has it.
+    '''
+    import drep.d_filter as df
+    cmds = []
+    monkeypatch.setattr(drep, 'run_cmd', lambda cmd, **kw: cmds.append(cmd))
+    monkeypatch.setattr(df, '_checkm_get_exe', lambda: 'checkm')
+    monkeypatch.setattr(df.pd, 'read_table', lambda *a, **k: df.pd.DataFrame({'Bin Id': ['g']}))
+    genomes = tmp_path / 'faa'
+    genomes.mkdir()
+    (genomes / 'g.faa').write_text('>a\nM\n')
+
+    for has_pplacer in [True, False]:
+        cmds.clear()
+        monkeypatch.setattr(df, '_checkm_has_option', lambda exe, c, o: has_pplacer)
+        for method in ['lineage_wf', 'taxonomy_wf']:
+            df.run_checkM(str(genomes) + '/', str(tmp_path / 'out') + '/', checkM_method=method)
+        wf_cmds = [c for c in cmds if c[1] != 'qa']
+        qa_cmds = [c for c in cmds if c[1] == 'qa']
+        assert len(wf_cmds) == 2 and len(qa_cmds) == 2
+        for c in wf_cmds:
+            assert '-f' not in c and '--tab_table' not in c
+        assert ('--pplacer_threads' in wf_cmds[0]) == has_pplacer
+        assert '--pplacer_threads' not in wf_cmds[1]
+        # dRep reads the qa table, which still uses -f/--tab_table
+        for c in qa_cmds:
+            assert '-f' in c and '--tab_table' in c

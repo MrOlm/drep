@@ -36,11 +36,26 @@ jobs:
 
       - name: Install dependencies
         run: |
-          conda install -y -c bioconda -c conda-forge mash skani prodigal pplacer fastani "mummer4=4.0.0rc1"
-          # CheckM 1.4.0 returns no results in test_choose_1; pinned until dRep supports it
-          pip install "checkm-genome<1.4"
+          conda install -y -c bioconda -c conda-forge mash skani prodigal pplacer hmmer fastani "mummer4=4.0.0rc1"
+          pip install checkm-genome
           pip install "pandas${{ matrix.pandas-version }}"
           pip install -e .
+
+      # Without its reference data CheckM can't run, and test_choose_1 only
+      # passed because a failed run left the fixture's old results in place.
+      - name: Cache CheckM data
+        uses: actions/cache@v4
+        with:
+          path: ~/checkm_data
+          key: checkm-data-2015-01-16
+
+      - name: Set up CheckM data
+        run: |
+          if [ ! -f ~/checkm_data/taxon_marker_sets.tsv ]; then
+            mkdir -p ~/checkm_data
+            curl -sSfL https://data.ace.uq.edu.au/public/CheckM_databases/checkm_data_2015_01_16.tar.gz | tar -xz -C ~/checkm_data
+          fi
+          checkm data setRoot ~/checkm_data
 
       - name: Run tests
         run: pytest tests/

@@ -10,6 +10,13 @@ and this project (attempts to) adhere to [Semantic Versioning](http://semver.org
 - skani v0.2.2 or newer is now required (for `--diagonal`)
 
 ### Fixed
+- dRep works with CheckM 1.4. CheckM 1.4 removed the `-f`, `--tab_table` and
+  `--pplacer_threads` options from `lineage_wf`/`taxonomy_wf`, so CheckM exited
+  with a usage error and dRep stopped with every genome "not in checkM db".
+  dRep no longer passes `-f`/`--tab_table` to those commands (it reads the
+  table from `checkm qa`), and passes `--pplacer_threads` only to CheckM
+  versions that have it. CheckM 1.4's `lineage_wf` also needs `gplace`
+  (`pip install gtdb-gplace`)
 - A genome that the comparison program can't read no longer gets clustered
   wrong without a warning. skani skips files it can't read (it logs "not a
   valid fasta/fastq file; skipping", which dRep doesn't show, and exits 0), so
