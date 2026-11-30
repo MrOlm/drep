@@ -749,7 +749,8 @@ def test_singleton_genome_skani_cannot_read_logs_error_secondary(self, caplog):
     assert Cdb.loc['unreadable_genome.fna', 'secondary_cluster'].endswith('_1')
 
 
-@pytest.mark.requires_mummer
+# Not marked requires_mummer: this must run in CI, whatever the MUMmer version
+@pytest.mark.skipif(shutil.which('nucmer') is None, reason="needs MUMmer (nucmer)")
 def test_animf_genome_name_with_shell_syntax(self, monkeypatch):
     '''
     Regression test for GitHub issue #318: ANImf built "nucmer ...; delta-filter
