@@ -37,7 +37,8 @@ jobs:
       - name: Install dependencies
         run: |
           conda install -y -c bioconda -c conda-forge mash skani prodigal pplacer fastani "mummer4=4.0.0rc1"
-          pip install checkm-genome
+          # CheckM 1.4.0 returns no results in test_choose_1; pinned until dRep supports it
+          pip install "checkm-genome<1.4"
           pip install "pandas${{ matrix.pandas-version }}"
           pip install -e .
 
