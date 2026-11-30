@@ -304,3 +304,41 @@ def test_checkm_cmd_works_with_checkm_1_4(self, tmp_path, monkeypatch):
         # dRep reads the qa table, which still uses -f/--tab_table
         for c in qa_cmds:
             assert '-f' in c and '--tab_table' in c
+
+
+def test_run_cmd_never_uses_a_shell(tmp_path, monkeypatch):
+    '''
+    Genome file names come from users' data. A name with shell syntax in it
+    (e.g. `bin_$(touch pwned).fna`) must be passed as a plain argument, never
+    interpreted by a shell.
+    '''
+    monkeypatch.chdir(tmp_path)
+    evil = 'bin_$(touch pwned)`touch pwned2`;touch pwned3.fna'
+
+    # '>' as second-to-last item sends stdout to a file, without a shell
+    out = tmp_path / 'out.txt'
+    drep.run_cmd(['echo', evil, '>', str(out)])
+    assert out.read_text().strip() == evil
+
+    # A list of commands runs in order
+    drep.run_cmd([['echo', 'one', '>', str(tmp_path / 'a')],
+                  ['cp', str(tmp_path / 'a'), str(tmp_path / 'b')]])
+    assert (tmp_path / 'b').read_text().strip() == 'one'
+
+    assert not any((tmp_path / f).exists() for f in ['pwned', 'pwned2', 'pwned3.fna'])
+
+    # Strings and shell=True are refused rather than run through a shell
+    with pytest.raises(TypeError):
+        drep.run_cmd('echo hi')
+    with pytest.raises(ValueError):
+        drep.run_cmd(['echo', 'hi'], shell=True)
+
+
+def test_animf_cmd_is_argument_lists():
+    import drep.d_cluster.external as ext
+    evil = '/x/bin_$(touch pwned).fna'
+    cmds = ext.gen_animf_cmd('/x/out', '/x/ref.fna', evil)
+    assert isinstance(cmds, list) and len(cmds) == 2
+    nucmer, filt = cmds
+    assert nucmer[0] == 'nucmer' and nucmer[-1] == evil
+    assert filt[0] == 'delta-filter' and filt[-2:] == ['>', '/x/out.delta.filtered']

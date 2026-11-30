@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project (attempts to) adhere to [Semantic Versioning](http://semver.org/).
 
+## [4.0.5] - 2026-11-30
+
+**Security fix: a genome file name could run shell commands.** Please update.
+
+### Security
+- With `--S_algorithm ANImf`, dRep built the `nucmer` and `delta-filter`
+  commands as one string from the genome paths and ran it through a shell, so
+  a genome file named like `bin2_$(cmd).fna` ran `cmd` as the user (#318,
+  reported by Dilanka Kaushal Hewage, r3vpwnx). dRep now never runs commands
+  through a shell: every command is an argument list, and `run_cmd` refuses
+  strings and `shell=True`. The Mash `dist` step and the
+  `ScaffoldLevel_dRep.py` helper, which used the same pattern, are fixed too
+- MUMmer 3's `nucmer` is a Perl script that itself passes file names through a
+  shell, so the same file name ran commands even without dRep's shell. dRep
+  (and `ScaffoldLevel_dRep.py`) now give MUMmer only neutral names: symlinks
+  to the genomes and a neutral output name
+
 ## [4.0.4] - 2026-11-30
 
 **Works with CheckM 1.3 and 1.4, and genomes that skani can't read are no

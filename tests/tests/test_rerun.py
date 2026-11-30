@@ -254,8 +254,7 @@ def test_unit_6(self):
 
     cmd = [mash_exe, 'dist', all_file, all_file, '>', MASH_folder
            + 'MASH_table.tsv']
-    cmd = ' '.join(cmd)
-    drep.run_cmd(cmd, shell=True, logdir=log_folder)
+    drep.run_cmd(cmd, logdir=log_folder)
 
     assert len(glob.glob(log_folder + '*')) == 3
 
