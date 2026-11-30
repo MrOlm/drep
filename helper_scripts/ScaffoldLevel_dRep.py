@@ -845,10 +845,14 @@ def compare_wrapper(current, new, scaffDb, temp_folder, **kwargs):
 
 def _neutral_link(loc, folder, tag):
     '''
-    Symlink loc to a neutral, unique name in folder and return the link.
+    Hard link (or copy) loc to a neutral, unique name in folder and return it.
+    Not a symlink: MUMmer 4's nucmer resolves symlinks to the real file name.
     '''
     link = os.path.join(folder, '{0}_{1}.fasta'.format(tag, uuid.uuid4().hex))
-    os.symlink(os.path.abspath(loc), link)
+    try:
+        os.link(os.path.realpath(loc), link)
+    except OSError:
+        shutil.copyfile(loc, link)
     return link
 
 def compare(current, new, scaffDb, temp_folder, p=1, verbose=False):
@@ -862,7 +866,7 @@ def compare(current, new, scaffDb, temp_folder, p=1, verbose=False):
     destf = "{0}{1}.delta".format(temp_folder, delta_name)
     ANIm_cmd = ANImCommand()
     # MUMmer 3's nucmer passes file names through a shell, so only give it
-    # neutral names (symlinks); a file named like `x_$(cmd).fa` must not run cmd
+    # neutral names (hard links); a file named like `x_$(cmd).fa` must not run cmd
     ANIm_cmd.config['querry'] = _neutral_link(current, temp_folder, 'q')
     ANIm_cmd.config['reference'] = _neutral_link(new, temp_folder, 'r')
     ANIm_cmd.config['out_dir'] = temp_folder

@@ -342,3 +342,26 @@ def test_animf_cmd_is_argument_lists():
     nucmer, filt = cmds
     assert nucmer[0] == 'nucmer' and nucmer[-1] == evil
     assert filt[0] == 'delta-filter' and filt[-2:] == ['>', '/x/out.delta.filtered']
+
+
+def test_neutral_genome_names_are_not_symlinks(tmp_path, monkeypatch):
+    '''
+    MUMmer 4's nucmer resolves symlinks and writes the real path into the
+    .delta header, so the neutral names must be hard links or copies.
+    '''
+    import drep.d_cluster.external as ext
+    evil = tmp_path / 'bin 2_$(touch pwned).fna'
+    evil.write_text('>c\nACGT\n')
+    links = ext._neutral_genome_links([str(evil)], str(tmp_path / 'safe'))
+    link = links[str(evil)]
+    assert os.path.basename(link) == 'genome_0.fasta'
+    assert not os.path.islink(link)
+    assert open(link).read() == '>c\nACGT\n'
+
+    # Falls back to a copy when a hard link isn't possible
+    def no_link(*a):
+        raise OSError('cross-device link')
+    monkeypatch.setattr(ext.os, 'link', no_link)
+    links = ext._neutral_genome_links([str(evil)], str(tmp_path / 'safe2'))
+    assert not os.path.islink(links[str(evil)])
+    assert open(links[str(evil)]).read() == '>c\nACGT\n'

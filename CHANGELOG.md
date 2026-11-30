@@ -18,8 +18,10 @@ and this project (attempts to) adhere to [Semantic Versioning](http://semver.org
   `ScaffoldLevel_dRep.py` helper, which used the same pattern, are fixed too
 - MUMmer 3's `nucmer` is a Perl script that itself passes file names through a
   shell, so the same file name ran commands even without dRep's shell. dRep
-  (and `ScaffoldLevel_dRep.py`) now give MUMmer only neutral names: symlinks
-  to the genomes and a neutral output name
+  (and `ScaffoldLevel_dRep.py`) now give MUMmer only neutral names: hard links
+  (or copies) of the genomes and a neutral output name. This also fixes ANImf
+  with MUMmer 4 for genome file names containing spaces, which used to give
+  an ANI of 0
 
 ## [4.0.4] - 2026-11-30
 

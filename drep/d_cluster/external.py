@@ -37,7 +37,7 @@ def run_pairwise_ANImf(genome_list, ANIn_folder, **kwargs):
     # MUMmer 3's nucmer is a Perl script that passes file names through a
     # shell, so a genome named like `bin_$(cmd).fna` would run `cmd` even
     # though dRep itself never uses a shell. Give MUMmer only neutral names:
-    # symlinks to the genomes, and a neutral output prefix. Only the final
+    # hard links (or copies) of the genomes, and a neutral output prefix. Only the final
     # .delta.filtered file (written by Python, via the '>' redirect) carries
     # the genome names that the results are parsed from.
     safe_folder = os.path.join(ANIn_folder, 'nucmer_safe_names')
@@ -725,21 +725,36 @@ def gen_nucmer_cmd(prefix,ref,querry,c='65',noextend=False,maxgap='90',method='m
 
 def _neutral_genome_links(genomes, folder):
     '''
-    Symlink each genome to a neutral name (genome_0.fasta, ...) in folder.
+    Give each genome a neutral name (genome_0.fasta, ...) in folder.
+
+    Uses a hard link, or a copy when that isn't possible (e.g. a different
+    filesystem). Not a symlink: MUMmer 4's nucmer resolves symlinks and writes
+    the real path into the .delta header, so the user's file name would reach
+    MUMmer anyway (and a space in it breaks delta-filter).
 
     Returns:
-        dict: genome location -> neutral link
+        dict: genome location -> neutral file
     '''
     if not os.path.exists(folder):
         os.makedirs(folder)
     links = {}
     for i, g in enumerate(genomes):
         link = os.path.join(folder, 'genome_{0}.fasta{1}'.format(i, '.gz' if g.endswith('.gz') else ''))
-        if os.path.lexists(link):
-            os.remove(link)
-        os.symlink(os.path.abspath(g), link)
+        _neutral_copy(g, link)
         links[g] = link
     return links
+
+
+def _neutral_copy(src, dest):
+    '''
+    Hard link src to dest, or copy it if a hard link isn't possible.
+    '''
+    if os.path.lexists(dest):
+        os.remove(dest)
+    try:
+        os.link(os.path.realpath(src), dest)
+    except OSError:
+        shutil.copyfile(src, dest)
 
 
 def gen_animf_cmd(prefix,ref,querry, nucmer_prefix=None, **kwargs):
