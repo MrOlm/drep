@@ -57,7 +57,6 @@ class genomeChunk():
         dist_file = os.path.join(mash_folder, '{0}_MASH_table.tsv'.format(self.name))
         self.dist_file = dist_file
         cmd = [mash_exe, 'dist', '-p', str(p), self.all_file, self.all_file, '>', dist_file]
-        cmd = ' '.join(cmd)
 
         return cmd
 
@@ -355,7 +354,7 @@ def run_mash_on_genome_chunks(genome_chunks, mash_exe, sketch_folder, MASH_folde
         if not dry:
             if len(cmds) > 1:
                 logging.info(f"  Comparing group {j+1} of {len(cmds)}")
-            drep.run_cmd(cmd, dry, shell=True, logdir=logdir)
+            drep.run_cmd(cmd, dry, logdir=logdir)
 
     # Step 4) Load the Mash tables of each chunk
     for GC in genome_chunks:

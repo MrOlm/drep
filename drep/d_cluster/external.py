@@ -34,16 +34,25 @@ def run_pairwise_ANImf(genome_list, ANIn_folder, **kwargs):
     if not os.path.exists(ANIn_folder):
         os.makedirs(ANIn_folder)
 
+    # MUMmer 3's nucmer is a Perl script that passes file names through a
+    # shell, so a genome named like `bin_$(cmd).fna` would run `cmd` even
+    # though dRep itself never uses a shell. Give MUMmer only neutral names:
+    # hard links (or copies) of the genomes, and a neutral output prefix. Only the final
+    # .delta.filtered file (written by Python, via the '>' redirect) carries
+    # the genome names that the results are parsed from.
+    safe_folder = os.path.join(ANIn_folder, 'nucmer_safe_names')
+    safe = _neutral_genome_links(genomes, safe_folder)
+
     # Gen commands
     cmds = []
     files = []
-    for g1 in genomes:
+    for i, g1 in enumerate(genomes):
         # Make it so each reference is it's own folder, to spread out .delta files
         cur_folder = os.path.join(ANIn_folder, drep.d_cluster.utils._get_genome_name_from_fasta(g1))
         if not os.path.exists(cur_folder):
             os.makedirs(cur_folder)
 
-        for g2 in genomes:
+        for j, g2 in enumerate(genomes):
             file_name = "{0}/{1}_vs_{2}".format(cur_folder,
                         drep.d_cluster.utils._get_genome_name_from_fasta(g1),
                         drep.d_cluster.utils._get_genome_name_from_fasta(g2))
@@ -51,18 +60,20 @@ def run_pairwise_ANImf(genome_list, ANIn_folder, **kwargs):
 
             # If the file doesn't already exist, add it to what needs to be run
             if not os.path.isfile(file_name + '.delta.filtered'):
-                cmds.append(gen_animf_cmd(file_name,g1,g2))
+                cmds.append(gen_animf_cmd(file_name, safe[g1], safe[g2],
+                    nucmer_prefix=os.path.join(safe_folder, 'pair_{0}_{1}'.format(i, j))))
 
     # Run commands
     if len(cmds) > 0:
         for c in cmds:
-            logging.debug(c)
+            logging.debug('; '.join(' '.join(x) for x in c))
 
         if ('wd' in kwargs) and (kwargs.get('debug', False)):
             logdir = kwargs.get('wd').get_dir('cmd_logs')
         else:
             logdir = False
-        drep.thread_cmds(cmds, shell=True, logdir=logdir, t=int(p))
+        # Each entry is [nucmer, delta-filter], run in order without a shell
+        drep.thread_cmds(cmds, logdir=logdir, t=int(p))
 
     # Make dictionary of genome lengths
     org_lengths = {}
@@ -712,30 +723,69 @@ def gen_nucmer_cmd(prefix,ref,querry,c='65',noextend=False,maxgap='90',method='m
     return cmd
 
 
-def gen_animf_cmd(prefix,ref,querry, **kwargs):
+def _neutral_genome_links(genomes, folder):
     '''
-    return animf command. It will be a single string, with the format:
-    "nucmer cmd ; filter cmd"
+    Give each genome a neutral name (genome_0.fasta, ...) in folder.
+
+    Uses a hard link, or a copy when that isn't possible (e.g. a different
+    filesystem). Not a symlink: MUMmer 4's nucmer resolves symlinks and writes
+    the real path into the .delta header, so the user's file name would reach
+    MUMmer anyway (and a space in it breaks delta-filter).
+
+    Returns:
+        dict: genome location -> neutral file
+    '''
+    if not os.path.exists(folder):
+        os.makedirs(folder)
+    links = {}
+    for i, g in enumerate(genomes):
+        link = os.path.join(folder, 'genome_{0}.fasta{1}'.format(i, '.gz' if g.endswith('.gz') else ''))
+        _neutral_copy(g, link)
+        links[g] = link
+    return links
+
+
+def _neutral_copy(src, dest):
+    '''
+    Hard link src to dest, or copy it if a hard link isn't possible.
+    '''
+    if os.path.lexists(dest):
+        os.remove(dest)
+    try:
+        os.link(os.path.realpath(src), dest)
+    except OSError:
+        shutil.copyfile(src, dest)
+
+
+def gen_animf_cmd(prefix,ref,querry, nucmer_prefix=None, **kwargs):
+    '''
+    return the ANImf commands: [nucmer cmd, filter cmd], two argument lists to
+    run in order (never joined into a shell string, since the genome paths come
+    from user data)
 
     Args:
-        prefix: desired file output name
+        prefix: desired file output name; the filtered result is
+            prefix + '.delta.filtered'
         ref: location of reference genome
         querry: location of querry genome
+        nucmer_prefix: name nucmer writes its .delta to (default: prefix).
+            Never pass user-controlled names here; see run_pairwise_ANImf
 
     Keyword args:
         all: passed on to gen_nucmer_cmd
 
     Returns:
-        string: format is "nucmer cmd ; filter cmd"
+        list: [nucmer cmd, filter cmd]
     '''
+    if nucmer_prefix is None:
+        nucmer_prefix = prefix
 
-    nucmer_cmd = gen_nucmer_cmd(prefix,ref,querry, **kwargs)
+    nucmer_cmd = gen_nucmer_cmd(nucmer_prefix,ref,querry, **kwargs)
 
-    delta = prefix + '.delta'
-    out = delta + '.filtered'
+    out = prefix + '.delta.filtered'
 
-    filter_cmd = gen_filter_cmd(prefix + '.delta', out)
-    return ' '.join(nucmer_cmd) + '; ' + ' '.join(filter_cmd)
+    filter_cmd = gen_filter_cmd(nucmer_prefix + '.delta', out)
+    return [nucmer_cmd, filter_cmd]
 
 
 def gen_filter_cmd(delta, out):

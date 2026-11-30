@@ -12,20 +12,47 @@ import drep.d_filter
 import drep.d_cluster
 import drep.d_bonus
 
-def run_cmd(cmd, dry=False, shell=True, logdir=False):
+def run_cmd(cmd, dry=False, shell=False, logdir=False):
+    '''
+    Run a command as an argument list, never through a shell.
+
+    Genome file names come from users' data, so they must never be interpreted
+    by a shell (a name like `bin_$(cmd).fna` would run `cmd`). Two shell
+    features are supported without one:
+
+    * a list ending in `'>', path` sends the command's stdout to `path`
+    * a list of argument lists runs each command in turn
+
+    Args:
+        cmd: argument list, or list of argument lists
+        dry: just print the command
+        shell: must be False; kept so old calls fail loudly instead of
+            silently running through a shell
+        logdir: if set, write the command, stdout and stderr here
+    '''
+    if shell:
+        raise ValueError("dRep no longer runs commands through a shell; pass an argument list")
+    if isinstance(cmd, str):
+        raise TypeError("run_cmd needs an argument list, not a string: {0}".format(cmd))
+
+    # A list of commands: run them in order
+    if len(cmd) > 0 and isinstance(cmd[0], (list, tuple)):
+        for c in cmd:
+            run_cmd(c, dry=dry, logdir=logdir)
+        return
+
+    cmd = [str(x) for x in cmd]
+    args, out_file = _split_redirect(cmd)
+
     # if dry, just print cmd
     if dry:
-        if shell:
-            print(cmd)
-        else:
-            print(' '.join(cmd))
+        print(' '.join(cmd))
         return
 
     # figure out what files you're going to store the output
     if logdir == False:
-        devnull = open(os.devnull, 'w')
-        sto = devnull
-        ste = devnull
+        sto = open(os.devnull, 'w')
+        ste = open(os.devnull, 'w')
     else:
         uniq_filename = str(datetime.datetime.now().date()) + '_' + \
             str(datetime.datetime.now().time()).replace(':', '.')
@@ -33,19 +60,31 @@ def run_cmd(cmd, dry=False, shell=True, logdir=False):
         ste = open(os.path.join(logdir + uniq_filename + '.STDERR'), 'w')
 
         # log the command
-        now = open(os.path.join(logdir + uniq_filename + '.CMD'), 'w')
-        if shell:
-            now.write(str(cmd) + '\n')
-        else:
+        with open(os.path.join(logdir + uniq_filename + '.CMD'), 'w') as now:
             now.write(' '.join(cmd) + '\n')
-        now.close()
+
+    if out_file is not None:
+        sto.close()
+        sto = open(out_file, 'w')
 
     # run the command
-    if shell:
-        call(cmd,shell=True,stdout=sto, stderr=ste)
-    else:
-        call(cmd,stdout=sto, stderr=ste)
+    try:
+        call(args, stdout=sto, stderr=ste)
+    finally:
+        sto.close()
+        ste.close()
     return
+
+
+def _split_redirect(cmd):
+    '''
+    Split `[..., '>', path]` into (args, path); (cmd, None) if there's no '>'.
+    '''
+    if len(cmd) >= 2 and cmd[-2] == '>':
+        return cmd[:-2], cmd[-1]
+    if '>' in cmd:
+        raise ValueError("'>' is only supported as the second-to-last item: {0}".format(cmd))
+    return cmd, None
 
 def thread_cmd_wrapper(tup):
     run_cmd(*tup)

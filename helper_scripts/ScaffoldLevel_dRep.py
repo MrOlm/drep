@@ -8,6 +8,7 @@
 
 
 import os
+import uuid
 import gzip
 import glob
 import textwrap
@@ -200,7 +201,7 @@ def gen_snp_cmd(**kwargs):
     snp_loc = kwargs.get('snp_loc', get_snp_loc(delta))
 
     cmd = [snp_exe, '-T', delta, '>', snp_loc]
-    return ' '.join(cmd)
+    return cmd
 
 def gen_filter_cmd(**kwargs):
     '''
@@ -212,7 +213,7 @@ def gen_filter_cmd(**kwargs):
 
     cmd = [kwargs['filter_exe'], '-r', '-q', delta, '>', filtered_loc]
 
-    return ' '.join(cmd)
+    return cmd
 
 def get_ani_simple(delta, qlen, rlen, **kwargs):
     ''' return (ani, coverage) from the delta file
@@ -322,6 +323,15 @@ def snps_from_delta(delta, snp_exe=False, filter_exe=False):
 
     return parse_snp(snp_loc)
 
+def _call_to_file(cmd):
+    '''
+    Run `[..., '>', path]` without a shell, writing stdout to path. File names
+    come from user data, so they must never reach a shell.
+    '''
+    assert cmd[-2] == '>', cmd
+    with open(cmd[-1], 'w') as out:
+        call(cmd[:-2], stdout=out)
+
 def filter_delta(delta, filter_exe=False):
     '''
     filter the .delta file
@@ -331,8 +341,7 @@ def filter_delta(delta, filter_exe=False):
 
     filter_loc = get_filtered_loc(delta)
     cmd = gen_filter_cmd(delta=delta, filter_exe=filter_exe)
-    #print(cmd)
-    call(cmd, shell=True)
+    _call_to_file(cmd)
 
     return filter_loc
 
@@ -346,8 +355,7 @@ def get_snps(delta, snp_exe=False):
 
     snp_loc = get_snp_loc(delta)
     cmd = gen_snp_cmd(delta=delta, snp_exe=snp_exe)
-    #print(cmd)
-    call(cmd, shell=True)
+    _call_to_file(cmd)
 
     return snp_loc
 
@@ -835,6 +843,18 @@ def compare_wrapper(current, new, scaffDb, temp_folder, **kwargs):
     pbar.close()
     return pd.concat(ddbs).reset_index(drop=True), pd.concat(sdbs).reset_index(drop=True)
 
+def _neutral_link(loc, folder, tag):
+    '''
+    Hard link (or copy) loc to a neutral, unique name in folder and return it.
+    Not a symlink: MUMmer 4's nucmer resolves symlinks to the real file name.
+    '''
+    link = os.path.join(folder, '{0}_{1}.fasta'.format(tag, uuid.uuid4().hex))
+    try:
+        os.link(os.path.realpath(loc), link)
+    except OSError:
+        shutil.copyfile(loc, link)
+    return link
+
 def compare(current, new, scaffDb, temp_folder, p=1, verbose=False):
     '''
     Run mummer comparisons between .fasta files
@@ -845,8 +865,10 @@ def compare(current, new, scaffDb, temp_folder, p=1, verbose=False):
 
     destf = "{0}{1}.delta".format(temp_folder, delta_name)
     ANIm_cmd = ANImCommand()
-    ANIm_cmd.config['querry'] = current
-    ANIm_cmd.config['reference'] = new
+    # MUMmer 3's nucmer passes file names through a shell, so only give it
+    # neutral names (hard links); a file named like `x_$(cmd).fa` must not run cmd
+    ANIm_cmd.config['querry'] = _neutral_link(current, temp_folder, 'q')
+    ANIm_cmd.config['reference'] = _neutral_link(new, temp_folder, 'r')
     ANIm_cmd.config['out_dir'] = temp_folder
     ANIm_cmd.config['p'] = p
     ANIm_cmd.config['exe'] = shutil.which('nucmer')
