@@ -4,7 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project (attempts to) adhere to [Semantic Versioning](http://semver.org/).
 
-## [Unreleased]
+## [4.0.4] - 2026-11-30
+
+**Works with CheckM 1.3 and 1.4, and genomes that skani can't read are no
+longer clustered wrong without a warning.**
 
 ### Changed
 - skani v0.2.2 or newer is now required (for `--diagonal`)
