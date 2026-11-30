@@ -214,7 +214,17 @@ def primary_cluster_skani_sparse(Bdb, data_folder, **kwargs):
         genome_list, skani_folder, screen, min_af=emit_min_af, **kwargs)
 
     all_genomes = list(Bdb['genome'].unique())
-    edges = drep.d_cluster.union_find.load_skani_sparse_edges(sparse_file)
+    self_hits = set()
+    edges = drep.d_cluster.union_find.load_skani_sparse_edges(sparse_file, self_hits=self_hits)
+    # A genome skani skipped has no edges, so it becomes a primary cluster of
+    # its own (and an extra representative after dereplication). Say so.
+    # skani writes a self row (--diagonal) for every genome it read.
+    drep.d_cluster.utils.check_genomes_in_results(
+        all_genomes, self_hits, 'primary skani',
+        reason="skani skips files it can't read as FASTA/FASTQ, and genomes whose "
+               "contigs are all shorter than 500 bp. ",
+        consequence="dRep keeps going and puts each of them in a primary cluster of "
+                    "its own, so each will be its own representative. ")
     Cdb, stats = drep.d_cluster.union_find.cluster_edges(
         edges, P_ani, all_genomes, cov_threshold=min_af / 100.0, cov_both=min_af_both)
 

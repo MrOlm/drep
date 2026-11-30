@@ -669,3 +669,81 @@ def test_cluster_colors_handle_secondary_cluster_names():
     assert set(d.values()) <= set(CLUSTER_COLORS)
     # 2_1, 2_2, 2_10 are consecutive, so they must all differ (palette has 3)
     assert len({d['a'], d['b'], d['c']}) == 3
+
+
+def _unreadable_copy(genome, test_dir):
+    '''
+    Copy of a test genome with a stray first line, so skani can't read it
+    (Mash still can: it skips anything before the first '>').
+    '''
+    loc = os.path.join(test_dir, 'unreadable_genome.fna')
+    with open(genome) as i, open(loc, 'w') as o:
+        o.write('this line is not FASTA\n')
+        o.write(i.read())
+    return loc
+
+
+def _run_cluster_logging_errors(args, wd_loc, caplog):
+    with caplog.at_level(logging.ERROR):
+        drep.d_cluster.controller.d_cluster_wrapper(wd_loc, **vars(args))
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_genome_skani_cannot_read_logs_error_primary(self, caplog):
+    '''
+    skani skips a genome it can't read and exits 0. With sparse primary
+    clustering that genome becomes a primary cluster of its own; dRep should
+    keep going but log an error that names it.
+    '''
+    sakai = [g for g in self.genomes if 'Sakai' in g][0]
+    genomes = self.genomes + [_unreadable_copy(sakai, self.test_dir)]
+    args = argumentParser.parse_args(['compare', self.wd_loc, '-g'] + genomes)
+    errors = _run_cluster_logging_errors(args, self.wd_loc, caplog)
+    assert any('1 of 6 genomes are missing from the primary skani results: unreadable_genome.fna' in e
+               and 'keeps going' in e for e in errors), errors
+
+    Cdb = drep.WorkDirectory.WorkDirectory(self.wd_loc).get_db('Cdb')
+    assert len(Cdb) == 6
+    pc = Cdb.set_index('genome').loc['unreadable_genome.fna', 'primary_cluster']
+    assert (Cdb['primary_cluster'] == pc).sum() == 1
+
+
+def test_genome_skani_cannot_read_logs_error_secondary(self, caplog):
+    '''
+    With Mash primary clustering and skani secondary, a genome skani can't read
+    used to vanish from Cdb with no warning. Now it's kept as a secondary
+    cluster of its own, with an error in the log.
+    '''
+    sakai = [g for g in self.genomes if 'Sakai' in g][0]
+    genomes = self.genomes + [_unreadable_copy(sakai, self.test_dir)]
+    args = argumentParser.parse_args(['compare', self.wd_loc, '--primary_algorithm', 'MASH',
+                                      '-g'] + genomes)
+    errors = _run_cluster_logging_errors(args, self.wd_loc, caplog)
+    assert any('missing from the secondary clustering (skani) results: unreadable_genome.fna' in e
+               for e in errors), errors
+
+    Cdb = drep.WorkDirectory.WorkDirectory(self.wd_loc).get_db('Cdb').set_index('genome')
+    assert len(Cdb) == 6
+    # Same primary cluster as the Sakai it was copied from, but its own secondary cluster
+    sakai_name = os.path.basename(sakai)
+    assert Cdb.loc['unreadable_genome.fna', 'primary_cluster'] == Cdb.loc[sakai_name, 'primary_cluster']
+    assert (Cdb['secondary_cluster'] == Cdb.loc['unreadable_genome.fna', 'secondary_cluster']).sum() == 1
+
+
+def test_singleton_genome_skani_cannot_read_logs_error_secondary(self, caplog):
+    '''
+    Same, but the unreadable genome is alone in its primary cluster, so skani
+    writes no output at all for that cluster. This used to crash with a
+    FileNotFoundError.
+    '''
+    ec20 = [g for g in self.genomes if 'EC20' in g][0]
+    genomes = [g for g in self.genomes if 'EC20' not in g] + [_unreadable_copy(ec20, self.test_dir)]
+    args = argumentParser.parse_args(['compare', self.wd_loc, '--primary_algorithm', 'MASH',
+                                      '-g'] + genomes)
+    errors = _run_cluster_logging_errors(args, self.wd_loc, caplog)
+    assert any('missing from the secondary clustering (skani) results: unreadable_genome.fna' in e
+               for e in errors), errors
+
+    Cdb = drep.WorkDirectory.WorkDirectory(self.wd_loc).get_db('Cdb').set_index('genome')
+    assert len(Cdb) == 5
+    assert Cdb.loc['unreadable_genome.fna', 'secondary_cluster'].endswith('_1')

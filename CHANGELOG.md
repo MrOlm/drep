@@ -4,6 +4,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project (attempts to) adhere to [Semantic Versioning](http://semver.org/).
 
+## [4.0.4] - 2026-11-30
+
+**Works with CheckM 1.3 and 1.4, and genomes that skani can't read are no
+longer clustered wrong without a warning.**
+
+### Changed
+- skani v0.2.2 or newer is now required (for `--diagonal`)
+
+### Fixed
+- dRep works with CheckM 1.4. CheckM 1.4 removed the `-f`, `--tab_table` and
+  `--pplacer_threads` options from `lineage_wf`/`taxonomy_wf`, so CheckM exited
+  with a usage error and dRep stopped with every genome "not in checkM db".
+  dRep no longer passes `-f`/`--tab_table` to those commands (it reads the
+  table from `checkm qa`), and passes `--pplacer_threads` only to CheckM
+  versions that have it. CheckM 1.4's `lineage_wf` also needs `gplace`
+  (`pip install gtdb-gplace`)
+- A genome that the comparison program can't read no longer gets clustered
+  wrong without a warning. skani skips files it can't read (it logs "not a
+  valid fasta/fastq file; skipping", which dRep doesn't show, and exits 0), so
+  with sparse skani primary clustering such a genome had no edges and became a
+  primary cluster of its own, i.e. an extra representative after
+  dereplication. With `--primary_algorithm MASH` and skani secondary it
+  vanished from Cdb, or dRep crashed with a FileNotFoundError if it was alone
+  in its primary cluster. dRep now runs `skani triangle --sparse` with
+  `--diagonal`, so every genome skani read has a self-comparison row, and
+  checks that every input genome is in the primary and secondary clustering
+  results. If any are missing it logs an error that names them and keeps
+  going, with each missing genome in a cluster of its own (so it is never
+  silently dropped). If skani writes no output at all, dRep stops with an
+  error that says so (no genome readable, or skani older than v0.2.2)
+
+- Genome length and N50 no longer count `;` comment lines (or blank lines)
+  before the first record as sequence. Before, a FASTA file starting with a
+  `;` metadata block was a few hundred bp too long, and its N50 calculation
+  got an extra "contig" made of the comment text
+
 ## [4.0.3] - 2026-10-08
 
 **Plasmid datasets no longer collapse into one giant primary cluster.** Add

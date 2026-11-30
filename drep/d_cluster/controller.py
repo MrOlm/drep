@@ -104,6 +104,11 @@ class GenomeClusterController(object):
         else:
             logging.info("Running pair-wise MASH clustering")
             Mdb, Cdb, cluster_ret = drep.d_cluster.compare_utils.all_vs_all_primary(self.Bdb, self.wd.get_dir('MASH'), **self.kwargs)
+            missing = drep.d_cluster.utils.check_genomes_in_results(
+                self.Bdb['genome'], Cdb['genome'], 'primary clustering',
+                consequence="dRep keeps going and puts each of them in a primary "
+                            "cluster of its own. ")
+            Cdb = drep.d_cluster.utils.add_missing_as_own_clusters(Cdb, missing, 'primary')
 
             if self.debug:
                 logging.debug("Debug mode on - saving Mdb ASAP")
@@ -175,6 +180,17 @@ class GenomeClusterController(object):
             logging.info("3. Nevermind! Skipping secondary clustering")
             Cdb = drep.d_cluster.utils._gen_nomani_cdb(self.MCdb, data_folder=self.wd.get_dir('data'), **self.kwargs)
             Ndb = pd.DataFrame({'Blank': []})
+
+        # A genome the secondary algorithm couldn't read is left out of Ndb, and
+        # so out of Cdb, i.e. it would silently vanish from the output. Keep it,
+        # as a secondary cluster of its own, and say so.
+        missing = drep.d_cluster.utils.check_genomes_in_results(
+            self.Bdb['genome'], Cdb['genome'], 'secondary clustering ({0})'.format(algorithm),
+            reason="{0} returned no comparisons for them. ".format(algorithm),
+            consequence="dRep keeps going and puts each of them in a secondary "
+                        "cluster of its own, so each will be its own representative. ")
+        Cdb = drep.d_cluster.utils.add_missing_as_own_clusters(
+            Cdb, missing, 'secondary', MCdb=self.MCdb)
 
         logging.info(
             "Step 4. Return output")

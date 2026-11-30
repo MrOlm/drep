@@ -334,7 +334,7 @@ SKANI_SPARSE_COLUMNS = ['Ref_file', 'Query_file', 'ANI',
                         'Align_fraction_ref', 'Align_fraction_query']
 
 
-def load_skani_sparse_edges(sparse_files):
+def load_skani_sparse_edges(sparse_files, self_hits=None):
     """
     Load `skani triangle --sparse` output into a symmetric edge table.
 
@@ -345,6 +345,12 @@ def load_skani_sparse_edges(sparse_files):
     Each input pair is emitted in both directions, because dRep treats
     alignment_coverage as the aligned fraction of the genome named in the first
     column, and the two directions have different coverages.
+
+    Args:
+        sparse_files: path or list of paths to sparse skani output.
+        self_hits: optional set. Names of genomes with a self-comparison row
+            (written by `skani triangle --diagonal` for every genome skani
+            read) are added to it.
 
     Returns:
         DataFrame with ['genome1', 'genome2', 'ani', 'alignment_coverage'],
@@ -366,6 +372,13 @@ def load_skani_sparse_edges(sparse_files):
                       for x in d['Ref_file'].values])
         b = np.array([drep.d_cluster.utils._get_genome_name_from_fasta(x)
                       for x in d['Query_file'].values])
+        # drop self comparisons before doubling; they are added back
+        # explicitly where needed
+        is_self = a == b
+        if self_hits is not None:
+            self_hits.update(a[is_self])
+        keep = ~is_self
+        a, b, d = a[keep], b[keep], d[keep]
         ani = (d['ANI'].values / 100).astype(np.float32)
         af_a = (d['Align_fraction_ref'].values / 100).astype(np.float32)
         af_b = (d['Align_fraction_query'].values / 100).astype(np.float32)
@@ -381,9 +394,7 @@ def load_skani_sparse_edges(sparse_files):
     if not frames:
         return pd.DataFrame(columns=['genome1', 'genome2', 'ani', 'alignment_coverage'])
 
-    edges = pd.concat(frames, ignore_index=True)
-    # drop self comparisons; they are added back explicitly where needed
-    return edges[edges['genome1'] != edges['genome2']].reset_index(drop=True)
+    return pd.concat(frames, ignore_index=True)
 
 
 def _reverse_coverage(edges):

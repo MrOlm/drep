@@ -10,6 +10,7 @@ import glob
 import gzip
 import pandas as pd
 import os
+import subprocess
 import sys
 
 import drep
@@ -595,7 +596,7 @@ def calc_n50(loc):
 
     with open_func(loc, mode) as handle:
         seq_length = 0
-        for line in handle:
+        for line in _skip_leading_comments(handle):
             if line.startswith('>'):
                 if not is_header:
                     lengths.append(seq_length)
@@ -696,14 +697,18 @@ def run_checkM(genome_folder_whole, checkm_outf_whole, **kwargs):
     dbs = []
     for genome_folder, checkm_outf in _iterate_checkm_groups(genome_folder_whole, checkm_outf_whole, checkm_group_size):
 
-        # Run checkM initial
+        # Run checkM initial. Its own results table isn't used (the `qa` run
+        # below makes the one dRep reads), so don't ask for it: CheckM 1.4
+        # removed -f and --tab_table from the workflow commands.
         if checkm_method == 'taxonomy_wf':
-             cmd = [check_exe,checkm_method,'domain','Bacteria',genome_folder,checkm_outf,'-f',\
-                checkm_outf + '/results.tsv','--tab_table','-t',str(t),'-g','-x','faa']
+             cmd = [check_exe,checkm_method,'domain','Bacteria',genome_folder,checkm_outf,
+                '-t',str(t),'-g','-x','faa']
         else:
-             cmd = [check_exe,checkm_method,genome_folder,checkm_outf,'-f',\
-                checkm_outf + '/results.tsv','--tab_table','-t',str(t),'--pplacer_threads',\
-                str(min(64, int(t))),'-g','-x','faa']
+             cmd = [check_exe,checkm_method,genome_folder,checkm_outf,
+                '-t',str(t),'-g','-x','faa']
+             # CheckM 1.4 also removed --pplacer_threads (it no longer uses pplacer)
+             if _checkm_has_option(check_exe, checkm_method, '--pplacer_threads'):
+                 cmd += ['--pplacer_threads', str(min(64, int(t)))]
 
         logging.debug("Running CheckM with command: {0}".format(' '.join(cmd)))
 
@@ -741,6 +746,25 @@ def run_checkM(genome_folder_whole, checkm_outf_whole, **kwargs):
         dbs.append(chdb)
 
     return pd.concat(dbs).reset_index(drop=True)
+
+def _checkm_has_option(check_exe, command, option):
+    '''
+    Whether `checkm <command> -h` lists `option`. CheckM's options differ
+    between versions (1.4 dropped several), so check instead of assuming.
+    '''
+    key = (check_exe, command)
+    if key not in _CHECKM_HELP:
+        try:
+            out = subprocess.run([check_exe, command, '-h'], capture_output=True,
+                                 text=True, timeout=120)
+            _CHECKM_HELP[key] = out.stdout + out.stderr
+        except Exception:
+            _CHECKM_HELP[key] = ''
+    return option in _CHECKM_HELP[key]
+
+
+_CHECKM_HELP = {}
+
 
 def _checkm_get_exe():
     loc, works = drep.d_bonus.find_program('checkm')
@@ -805,13 +829,30 @@ def calc_fasta_length(fasta_loc):
         mode = 'r'
 
     with open_func(fasta_loc, mode) as handle:
-        for line in handle:
+        for line in _skip_leading_comments(handle):
             if line.startswith('>'):
                 pass
             else:
                 total += len(line.strip())
 
     return total
+
+
+def _skip_leading_comments(handle):
+    '''
+    Yield the lines of a FASTA file, leaving out ';' comment lines and blank
+    lines before the first record (the original Pearson FASTA comment form,
+    also used for FAIR-bioHeaders metadata). Without this they are counted as
+    sequence. Lines after the first record are passed through unchanged.
+    '''
+    lines = iter(handle)
+    for line in lines:
+        if line.startswith(';') or not line.strip():
+            continue
+        yield line
+        break
+    yield from lines
+
 
 def chdb_to_genomeInfo(chdb):
     '''

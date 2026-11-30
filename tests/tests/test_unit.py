@@ -106,6 +106,31 @@ def test_n50(self):
     n50 = drep.d_filter.calc_n50(genome)
     assert n50 == 774663, n50
 
+def test_length_and_n50_ignore_leading_comments(self, tmp_path):
+    '''
+    ';' comment lines (and blank lines) before the first record are not
+    sequence, so they shouldn't change genome length or N50. This includes
+    gzipped files.
+    '''
+    import gzip
+    import drep.d_filter
+    genomes = test_utils.load_test_genomes()
+    genome = [x for x in genomes if 'T2' in x][0]
+    with open(genome) as handle:
+        plain = handle.read()
+    header = ";~schema: https://w3id.org/fair-bioheaders/fhr/v0.6.0\n;~genome: x\n\n"
+
+    headed = str(tmp_path / 'headed.fna')
+    with open(headed, 'w') as o:
+        o.write(header + plain)
+    headed_gz = str(tmp_path / 'headed.fna.gz')
+    with gzip.open(headed_gz, 'wt') as o:
+        o.write(header + plain)
+
+    for loc in [headed, headed_gz]:
+        assert drep.d_filter.calc_fasta_length(loc) == drep.d_filter.calc_fasta_length(genome)
+        assert drep.d_filter.calc_n50(loc) == 774663
+
 def test_load_fastani_pandas3_compat(self):
     '''
     Regression test for GitHub issue #299: load_fastani crashes with pandas>=3.0
@@ -248,3 +273,34 @@ def test_load_genomeInfo_missing_columns(self):
         assert 'quality' in str(e.value)
     finally:
         os.unlink(tmp_path)
+
+def test_checkm_cmd_works_with_checkm_1_4(self, tmp_path, monkeypatch):
+    '''
+    CheckM 1.4 removed -f/--tab_table from lineage_wf/taxonomy_wf and dropped
+    --pplacer_threads. Don't pass them to the workflow command; only pass
+    --pplacer_threads when this CheckM still has it.
+    '''
+    import drep.d_filter as df
+    cmds = []
+    monkeypatch.setattr(drep, 'run_cmd', lambda cmd, **kw: cmds.append(cmd))
+    monkeypatch.setattr(df, '_checkm_get_exe', lambda: 'checkm')
+    monkeypatch.setattr(df.pd, 'read_table', lambda *a, **k: df.pd.DataFrame({'Bin Id': ['g']}))
+    genomes = tmp_path / 'faa'
+    genomes.mkdir()
+    (genomes / 'g.faa').write_text('>a\nM\n')
+
+    for has_pplacer in [True, False]:
+        cmds.clear()
+        monkeypatch.setattr(df, '_checkm_has_option', lambda exe, c, o: has_pplacer)
+        for method in ['lineage_wf', 'taxonomy_wf']:
+            df.run_checkM(str(genomes) + '/', str(tmp_path / 'out') + '/', checkM_method=method)
+        wf_cmds = [c for c in cmds if c[1] != 'qa']
+        qa_cmds = [c for c in cmds if c[1] == 'qa']
+        assert len(wf_cmds) == 2 and len(qa_cmds) == 2
+        for c in wf_cmds:
+            assert '-f' not in c and '--tab_table' not in c
+        assert ('--pplacer_threads' in wf_cmds[0]) == has_pplacer
+        assert '--pplacer_threads' not in wf_cmds[1]
+        # dRep reads the qa table, which still uses -f/--tab_table
+        for c in qa_cmds:
+            assert '-f' in c and '--tab_table' in c
