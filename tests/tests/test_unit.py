@@ -365,3 +365,27 @@ def test_neutral_genome_names_are_not_symlinks(tmp_path, monkeypatch):
     links = ext._neutral_genome_links([str(evil)], str(tmp_path / 'safe2'))
     assert not os.path.islink(links[str(evil)])
     assert open(links[str(evil)]).read() == '>c\nACGT\n'
+
+
+def test_filter_bdb_zero_thresholds():
+    bdb = pd.DataFrame({
+        'genome': ['clean.fa', 'contaminated.fa', 'nan_comp.fa'],
+        'location': ['/tmp/clean.fa', '/tmp/contaminated.fa', '/tmp/nan_comp.fa'],
+    })
+    Gdb = pd.DataFrame({
+        'genome': ['clean.fa', 'contaminated.fa', 'nan_comp.fa'],
+        'completeness': [95.0, 95.0, float('nan')],
+        'contamination': [0.0, 15.0, 0.0],
+    })
+
+    # contamination=0.0 must still filter out contaminated genomes (0.0 == False in Python)
+    kept = drep.d_filter.filter_bdb(bdb, Gdb, completeness=75.0, contamination=0.0)
+    assert kept['genome'].tolist() == ['clean.fa']
+
+    # completeness=0.0 must still apply the completeness threshold
+    kept_zero_comp = drep.d_filter.filter_bdb(bdb, Gdb, completeness=0.0, contamination=0.0)
+    assert kept_zero_comp['genome'].tolist() == ['clean.fa']
+
+    # Passing False (or omitting) still disables the filter
+    unfiltered = drep.d_filter.filter_bdb(bdb, Gdb, completeness=False, contamination=False)
+    assert unfiltered['genome'].tolist() == ['clean.fa', 'contaminated.fa', 'nan_comp.fa']
