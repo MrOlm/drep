@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project (attempts to) adhere to [Semantic Versioning](http://semver.org/).
 
+## [4.0.6] - 2026-12-01
+
+### Fixed
+- `-con 0` and `-comp 0` now filter. `0` was treated like "no threshold"
+  (`0.0 == False` in Python), so `-con 0` kept genomes with any amount of
+  contamination (#320, thanks @chenyangsu). With `-comp 0`, genomes with no
+  completeness value (e.g. blanks in `--genomeInfo`) are now removed, as with
+  any other threshold
+
 ## [4.0.5] - 2026-11-30
 
 **Security fix: a genome file name could run shell commands.** Please update.

@@ -444,9 +444,9 @@ def filter_bdb(bdb, Gdb, **kwargs):
 
     # Filter Gdb based on the required metrics
     db = Gdb.copy()
-    if min_comp != False:
+    if (min_comp is not False) and (min_comp is not None):
         db = db[(db['completeness'] >= min_comp)]
-    if max_con != False:
+    if (max_con is not False) and (max_con is not None):
         db = db[db['contamination'] <= max_con]
 
     # Make a list of the remaining genomes
