@@ -207,7 +207,40 @@ def con_str(val):
 def evaluate_winners(wd, **kwrags):
     Wdb = wd.get_db('Wdb')
     Cdb = wd.get_db('Cdb')
-    Ndb = wd.get_db('Ndb')
+
+    # Ndb can be very large (one row per skani/ANI edge); only read the
+    # columns needed here
+    ndb_loc = wd.data_tables['Ndb']
+    blank = 'Blank' in pd.read_csv(ndb_loc, nrows=0).columns
+    if not blank:
+        Ndb = pd.read_csv(ndb_loc, usecols=['reference', 'querry', 'ani'])
+
+    # Load the optional tables once, not once per winner
+    Chdb = wd.get_db('Chdb') if wd.hasDb('Chdb') else None
+    Gdb = wd.get_db('genomeInfo') if wd.hasDb('genomeInfo') else None
+    Tdb = wd.get_db('Tdb') if wd.hasDb('Tdb') else None
+
+    # Number of genomes in each secondary cluster
+    cluster2members = Cdb.groupby('secondary_cluster')['genome'].nunique().to_dict()
+
+    # Closest / furthest ANI from each winner to the other members of its
+    # secondary cluster, computed in one pass over Ndb instead of one
+    # boolean mask over all of Ndb per winner
+    if not blank:
+        winners = Wdb[['genome', 'cluster']].drop_duplicates()\
+                    .rename(columns={'genome': 'reference'})
+        members = Cdb[['genome', 'secondary_cluster']].drop_duplicates()\
+                    .rename(columns={'genome': 'querry', 'secondary_cluster': 'cluster'})
+        ndb = Ndb[Ndb['reference'].isin(winners['reference'])]
+        ndb = ndb[ndb['reference'] != ndb['querry']]
+        # cluster ids are strings like '1_1'; cast so the merge can't fail on mismatched dtypes
+        winners['cluster'] = winners['cluster'].astype(str)
+        members['cluster'] = members['cluster'].astype(str)
+        ndb = ndb.merge(winners, on='reference').merge(members, on=['querry', 'cluster'])
+        ani = ndb.groupby(['reference', 'cluster'])['ani'].agg(['max', 'min'])
+        ani_max = ani['max'].to_dict()
+        ani_min = ani['min'].to_dict()
+        del Ndb, ndb
 
     # For every winning genome, give some key stats based on the information available
     Table = {'genome':[],'score':[],'completeness':[],'contamination':[],'strain_heterogeneity':[],\
@@ -222,29 +255,18 @@ def evaluate_winners(wd, **kwrags):
         Table['cluster'].append(row['cluster'])
 
         # Add clustering info
-        if 'Blank' not in Ndb:
-            d = Cdb[Cdb['secondary_cluster'] == row['cluster']]
-            ndb = Ndb[(Ndb['reference'] == row['genome']) & (Ndb['querry'].isin(d['genome'].tolist()))\
-                     & (Ndb['reference'] != Ndb['querry'])]
-            members = len(d['genome'].unique())
-
-            if members > 1:
-                Table['closest_cluster_member'].append("{0:.2f}".format(ndb['ani'].max()*100))
-                Table['furthest_cluster_member'].append("{0:.2f}".format(ndb['ani'].min()*100))
-                Table['cluster_members'].append(len(d['genome'].unique()))
-            else:
-                Table['closest_cluster_member'].append("NA")
-                Table['furthest_cluster_member'].append("NA")
-                Table['cluster_members'].append(len(d['genome'].unique()))
+        members = cluster2members.get(row['cluster'], 0)
+        if (not blank) and (members > 1):
+            key = (row['genome'], str(row['cluster']))
+            Table['closest_cluster_member'].append("{0:.2f}".format(ani_max.get(key, float('nan'))*100))
+            Table['furthest_cluster_member'].append("{0:.2f}".format(ani_min.get(key, float('nan'))*100))
         else:
-            d = Cdb[Cdb['secondary_cluster'] == row['cluster']]
             Table['closest_cluster_member'].append("NA")
             Table['furthest_cluster_member'].append("NA")
-            Table['cluster_members'].append(len(d['genome'].unique()))
+        Table['cluster_members'].append(members)
 
         # Add checkM info
-        if wd.hasDb('Chdb'):
-            Chdb = wd.get_db('Chdb')
+        if Chdb is not None:
             d = Chdb[Chdb['Bin Id'] == row['genome']]
             Table['completeness'].append(d['Completeness'].tolist()[0])
             Table['contamination'].append(d['Contamination'].tolist()[0])
@@ -253,8 +275,7 @@ def evaluate_winners(wd, **kwrags):
             Table['N50'].append(d['N50 (scaffolds)'].tolist()[0])
             Table['completeness_metric'].append(comp_str(d['Completeness'].tolist()[0]))
             Table['contamination_metric'].append(con_str(d['Contamination'].tolist()[0]))
-        elif wd.hasDb('genomeInfo'):
-            Gdb = wd.get_db('genomeInfo')
+        elif Gdb is not None:
             d = Gdb[Gdb['genome'] == row['genome']]
             if len(d) > 0:
                 comp = d['completeness'].tolist()[0]
@@ -284,8 +305,7 @@ def evaluate_winners(wd, **kwrags):
             Table['contamination_metric'].append("NA")
 
         # Add taxonomy info
-        if wd.hasDb('Tdb'):
-            Tdb = wd.get_db('Tdb')
+        if Tdb is not None:
             d = Tdb[Tdb['genome'] == row['genome']]
             Table['taxonomy'].append(d['taxonomy'][d['tax_confidence'] == d['tax_confidence'].max()].tolist()[0])
             Table['tax_confidence'].append(d['tax_confidence'].max())
