@@ -4,13 +4,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project (attempts to) adhere to [Semantic Versioning](http://semver.org/).
 
-## [Unreleased]
+## [4.0.7] - 2026-12-09
 
 ### Changed
 - Widb (`evaluate_winners`) is built with one pass over Ndb instead of one
   boolean mask over all of Ndb per winner, and genomeInfo/Chdb/Tdb are loaded
   once. Output is unchanged; on a 74,350-genome run (106M Ndb rows, 3,501
-  winners) the step went from 18.1 h to under a minute
+  winners) the step went from 18.1 h to under a minute (#322, thanks
+  @akiledal)
 
 ## [4.0.6] - 2026-12-01
 
