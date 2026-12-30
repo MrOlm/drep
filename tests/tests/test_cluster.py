@@ -751,19 +751,21 @@ def test_singleton_genome_skani_cannot_read_logs_error_secondary(self, caplog):
 
 # Not marked requires_mummer: this must run in CI, whatever the MUMmer version
 @pytest.mark.skipif(shutil.which('nucmer') is None, reason="needs MUMmer (nucmer)")
-def test_animf_genome_name_with_shell_syntax(self, monkeypatch):
+@pytest.mark.parametrize('method', ['ANImf', 'ANIn'])
+def test_mummer_genome_name_with_shell_syntax(self, monkeypatch, method):
     '''
     Regression test for GitHub issue #318: ANImf built "nucmer ...; delta-filter
     ..." as one string and ran it through a shell, so a genome named
     `bin2_$(touch drep_poc.txt).fna` ran `touch`. The name must be treated as a
-    plain file name.
+    plain file name. ANIn gave the name to MUMmer 3's nucmer, which itself uses
+    a shell (#324).
     '''
     monkeypatch.chdir(self.test_dir)
     sakai = [g for g in self.genomes if 'Sakai' in g][0]
     evil = os.path.join(self.test_dir, 'bin2_$(touch drep_poc.txt).fna')
     shutil.copy(sakai, evil)
 
-    args = argumentParser.parse_args(['compare', self.wd_loc, '--SkipMash', '--S_algorithm', 'ANImf',
+    args = argumentParser.parse_args(['compare', self.wd_loc, '--SkipMash', '--S_algorithm', method,
                                       '-g', sakai, evil])
     drep.d_cluster.controller.d_cluster_wrapper(self.wd_loc, **vars(args))
 
