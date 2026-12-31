@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project (attempts to) adhere to [Semantic Versioning](http://semver.org/).
 
+## [4.0.8] - 2026-12-31
+
+### Security
+- The ANImf fix of 4.0.5 now covers `--S_algorithm ANIn` too: with MUMmer 3, a
+  genome file named like `bin2_$(cmd).fna` ran `cmd` as the user (#324, reported
+  by Dilanka Kaushal Hewage, r3vpwnx; fixed in #325, thanks @IamWasee)
+
+### Fixed
+- The secondary clustering MDS plot (`Secondary_clustering_MDS.pdf`) is made
+  again with scikit-learn 1.10, which removed `MDS(dissimilarity=...)`
+
 ## [4.0.7] - 2026-12-09
 
 ### Changed

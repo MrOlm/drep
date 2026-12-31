@@ -41,7 +41,7 @@ def test_multiround_primary_clustering_1(self):
 
     # Make sure you still got the correct clustering
     Cdb = wd.get_db('Cdb').sort_values('genome').reset_index(drop=True)
-    assert test_utils.compare_dfs2(CdbS, Cdb, verbose=True)
+    assert test_utils.same_clustering(CdbS, Cdb, verbose=True)
 
     # Make sure it handles plotting gracefully
     drep.d_analyze.mash_dendrogram_from_wd(wd, plot_dir=test_dir)
@@ -138,7 +138,7 @@ def test_greedy_secondary_clustering_1(self):
 
     CdbS['secondary_cluster'] = [x.replace('_0', '_1') for x in CdbS['secondary_cluster']]
 
-    assert test_utils.compare_dfs2(CdbS, Cdb, verbose=True)
+    assert test_utils.same_clustering(CdbS, Cdb, verbose=True)
 
     # Make sure it handles plotting gracefully
     drep.d_analyze.plot_secondary_dendrograms_from_wd(wd, plot_dir=test_dir)
@@ -168,7 +168,7 @@ def test_multiround_primary_clustering_2(self):
 
     # Make sure you still got the correct clustering
     Cdb = wd.get_db('Cdb').sort_values('genome').reset_index(drop=True)
-    assert test_utils.compare_dfs2(CdbS, Cdb, verbose=True)
+    assert test_utils.same_clustering(CdbS, Cdb, verbose=True)
 
     # Make sure it handles plotting gracefully
     drep.d_analyze.mash_dendrogram_from_wd(wd, plot_dir=test_dir)
@@ -237,7 +237,7 @@ def test_multiround_primary_clustering_4(self):
     Cdb = Cdb[list(CdbS.columns)]
     #print(CdbS.columns)
 
-    assert test_utils.compare_dfs2(CdbS, Cdb, verbose=True)
+    assert test_utils.same_clustering(CdbS, Cdb, verbose=True)
 
     # Make sure it handles plotting gracefully
     drep.d_analyze.mash_dendrogram_from_wd(wd, plot_dir=test_dir)
@@ -289,7 +289,7 @@ def test_greedy_secondary_clustering_2(self):
 
     CdbS['secondary_cluster'] = [x.replace('_0', '_1') for x in CdbS['secondary_cluster']]
 
-    assert test_utils.compare_dfs2(CdbS, Cdb, verbose=True)
+    assert test_utils.same_clustering(CdbS, Cdb, verbose=True)
 
 
 
