@@ -608,16 +608,22 @@ def run_pairwise_ANIn(genome_list, ANIn_folder, **kwargs):
     if not os.path.exists(ANIn_folder):
         os.makedirs(ANIn_folder)
 
+    # MUMmer 3's nucmer passes file names through a shell, so give it only
+    # neutral names (see run_pairwise_ANImf). Each .delta file is then moved to
+    # the name with the genome names, which the results are parsed from.
+    safe_folder = os.path.join(ANIn_folder, 'nucmer_safe_names')
+    safe = drep.d_cluster.external._neutral_genome_links(genomes, safe_folder)
+
     # Gen commands
     cmds = []
     files = []
-    for g1 in genomes:
+    for i, g1 in enumerate(genomes):
         # Make it so each reference is it's own folder, to spread out .delta files
         cur_folder = os.path.join(ANIn_folder, _get_genome_name_from_fasta(g1))
         if not os.path.exists(cur_folder):
             os.makedirs(cur_folder)
 
-        for g2 in genomes:
+        for j, g2 in enumerate(genomes):
             file_name = "{0}{1}_vs_{2}".format(ANIn_folder, \
                         _get_genome_name_from_fasta(g1),\
                         _get_genome_name_from_fasta(g2))
@@ -625,17 +631,21 @@ def run_pairwise_ANIn(genome_list, ANIn_folder, **kwargs):
 
             # If the file doesn't already exist, add it to what needs to be run
             if not os.path.isfile(file_name + '.delta'):
-                cmds.append(drep.d_cluster.external.gen_nucmer_cmd(file_name, g1, g2))
+                prefix = os.path.join(safe_folder, 'pair_{0}_{1}'.format(i, j))
+                cmds.append([
+                    drep.d_cluster.external.gen_nucmer_cmd(prefix, safe[g1], safe[g2]),
+                    ['mv', prefix + '.delta', file_name + '.delta']])
 
     # Run commands
     if len(cmds) > 0:
         for c in cmds:
-            logging.debug(' '.join(c))
+            logging.debug('; '.join(' '.join(x) for x in c))
 
         if ('wd' in kwargs) and (kwargs.get('debug', False)):
             logdir = kwargs.get('wd').get_dir('cmd_logs')
         else:
             logdir = False
+        # Each entry is [nucmer, mv], run in order without a shell
         drep.thread_cmds(cmds, shell=False, logdir=logdir, t=int(p))
 
     # Make dictionary of genome lengths
