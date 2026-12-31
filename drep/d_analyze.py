@@ -12,6 +12,7 @@ import drep.d_cluster.controller
 
 matplotlib.use('Agg')
 
+import inspect
 import logging
 import math
 import os
@@ -1465,7 +1466,13 @@ def _make_mds_plot(name, dist, names, **kwargs):
     c2c = kwargs.get('cluster2color', False)
 
     # perform MDS
-    mds = manifold.MDS(n_components=2, dissimilarity="precomputed", random_state=6)
+    # scikit-learn 1.8 renamed `dissimilarity` to `metric` (and 1.10 removed
+    # the old name); keep the old one for older versions
+    if 'dissimilarity' in inspect.signature(manifold.MDS).parameters:
+        mds = manifold.MDS(n_components=2, dissimilarity="precomputed", random_state=6)
+    else:
+        mds = manifold.MDS(n_components=2, metric="precomputed", random_state=6,
+                           init="random", n_init=4)
     results = mds.fit(dist)
     coords = results.embedding_
 

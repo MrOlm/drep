@@ -83,6 +83,27 @@ def compare_dfs(db1, db2, round=3, verbose=False):
 
     return identicle
 
+def same_clustering(db1, db2, verbose=False):
+    """
+    Return True if two Cdbs put the same genomes together, at both the primary
+    and the secondary level, whatever numbers the clusters got. Mash distances
+    between unrelated genomes all max out at 1, so which group is called
+    cluster 1 and which cluster 2 can depend on how numpy breaks that tie.
+    """
+    def groups(db, col):
+        return sorted(sorted(g) for g in db.groupby(col)['genome'].apply(list))
+
+    other = [c for c in db1.columns if c not in ['primary_cluster', 'secondary_cluster']]
+    a = db1.sort_values('genome').reset_index(drop=True)
+    b = db2.sort_values('genome').reset_index(drop=True)
+    ok = compare_dfs2(a[other], b[other], verbose=verbose)
+    for col in ['primary_cluster', 'secondary_cluster']:
+        if groups(a, col) != groups(b, col):
+            if verbose:
+                print(col, groups(a, col), groups(b, col))
+            ok = False
+    return ok
+
 def compare_dfs2(db1, db2, verbose=False):
     """
     Return True if dataframes are equal (order of dataframes doesn't matter)
