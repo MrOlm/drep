@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project (attempts to) adhere to [Semantic Versioning](http://semver.org/).
 
+## [4.0.9] - 2026-12-31
+
+### Fixed
+- `ScaffoldLevel_dRep.py`: `load_scaffold2length` skipped the first sequence
+  line of each record, so a scaffold on one line had length 0 and a wrapped one
+  was short by a line. These lengths are the coverage denominators (#327,
+  thanks @HermitHan)
+
 ## [4.0.8] - 2026-12-31
 
 ### Security
