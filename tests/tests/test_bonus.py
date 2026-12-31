@@ -1,5 +1,6 @@
 import os
 import glob
+import gzip
 import shutil
 import pandas as pd
 import importlib
@@ -241,6 +242,21 @@ def _load_scaffold_level_module():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+@pytest.mark.parametrize('suffix, opener', [('.fa', open), ('.fa.gz', gzip.open)])
+def test_load_scaffold2length(tmp_path, suffix, opener):
+    """Count the first sequence line of every record, regardless of wrapping."""
+    m = _load_scaffold_level_module()
+    path = tmp_path / ('records' + suffix)
+    with opener(path, 'wt') as handle:
+        handle.write('>single description\nXXXXXXXX\n>wrapped\nXXXX\nXXXX\n>last\nXX')
+
+    lengths = m.load_scaffold2length(str(path))
+    assert lengths.to_dict('list') == {
+        'scaffold': ['single', 'wrapped', 'last'],
+        'length': [8, 8, 2],
+    }
 
 
 @pytest.mark.requires_mummer
