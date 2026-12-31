@@ -703,7 +703,7 @@ def load_scaffold2length(fasta):
                 scaffold_id = line[1:].strip().split(' ')[0]
             elif is_header:
                 table['scaffold'].append(scaffold_id)
-                table['length'].append(0)
+                table['length'].append(len(line.strip()))
                 is_header = False
             else:
                 table['length'][-1] += len(line.strip())
