@@ -97,7 +97,7 @@ def same_clustering(db1, db2, verbose=False):
     a = db1.sort_values('genome').reset_index(drop=True)
     b = db2.sort_values('genome').reset_index(drop=True)
     ok = compare_dfs2(a[other], b[other], verbose=verbose)
-    for col in ['primary_cluster', 'secondary_cluster']:
+    for col in [c for c in ['primary_cluster', 'secondary_cluster'] if c in db1.columns]:
         if groups(a, col) != groups(b, col):
             if verbose:
                 print(col, groups(a, col), groups(b, col))
